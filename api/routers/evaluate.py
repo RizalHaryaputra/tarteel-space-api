@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from api.deps import get_db, get_current_user
 from db.database import get_db_connection
 from core.limiter import limiter
-from schemas.evaluation import EvaluationResult, EvaluationMetricPayload
+from schemas.evaluation import EvaluationResponse, EvaluationMetricRequest
 from services.ml_service import preprocess_and_extract_mfcc, run_inference, convert_to_normalized_wav_bytes
 from services.cloudinary_service import upload_audio_to_cloudinary
 
@@ -42,7 +42,7 @@ def upload_audio_background_task(eval_id: str, audio_bytes: bytes, audio_filenam
 
 @router.post("/metrics")
 async def record_evaluation_metric(
-    payload: EvaluationMetricPayload,
+    payload: EvaluationMetricRequest,
     current_user: dict = Depends(get_current_user),
 ):
     """
@@ -93,7 +93,7 @@ def download_benchmark_log(current_user: dict = Depends(get_current_user)):
     )
 
 
-@router.post("/{letter_id}", response_model=EvaluationResult)
+@router.post("/{letter_id}", response_model=EvaluationResponse)
 @limiter.limit("30/minute")
 async def evaluate_pronunciation(
     request: Request,
@@ -205,7 +205,7 @@ async def evaluate_pronunciation(
         for k in oldest_keys:
             SERVER_BENCHMARK_CACHE.pop(k, None)
 
-    return EvaluationResult(
+    return EvaluationResponse(
         id=eval_id,
         letter_id=letter_id,
         base_letter=letter["base_letter"],

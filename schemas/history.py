@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
-class HistoryItem(BaseModel):
+class HistoryItemResponse(BaseModel):
     id: str
     base_letter: str
     harakat: str
@@ -18,15 +18,15 @@ class HistoryItem(BaseModel):
     is_verified_correct: Optional[bool] = None
     admin_notes: Optional[str] = None
 
-class LetterRecommendation(BaseModel):
+class LetterRecommendationResponse(BaseModel):
     base_letter: str
     arabic_script: str
     avg_score: float
     total_trials: int
 
-class DashboardStats(BaseModel):
+class DashboardStatsResponse(BaseModel):
     total_latihan: int
     rata_rata_akurasi: float
     streak_hari: int
-    huruf_terlemah: List[LetterRecommendation]
-    huruf_terkuat: List[LetterRecommendation]
+    huruf_terlemah: List[LetterRecommendationResponse]
+    huruf_terkuat: List[LetterRecommendationResponse]

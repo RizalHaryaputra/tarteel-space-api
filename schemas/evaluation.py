@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
 
-class EvaluationResult(BaseModel):
+class EvaluationResponse(BaseModel):
     id: str
     letter_id: int
     base_letter: str
@@ -14,7 +14,7 @@ class EvaluationResult(BaseModel):
     top3_predictions: List[Dict[str, Any]]
     inference_ms: Optional[float] = None
 
-class EvaluationMetricPayload(BaseModel):
+class EvaluationMetricRequest(BaseModel):
     evaluation_id: str
     client_e2e_ms: float
     device_type: Optional[str] = "desktop"

@@ -2,11 +2,11 @@ import json
 from typing import List
 from fastapi import APIRouter, Depends
 from api.deps import get_db, get_current_user
-from schemas.history import HistoryItem, DashboardStats
+from schemas.history import HistoryItemResponse, DashboardStatsResponse
 
 router = APIRouter(prefix="/history", tags=["Riwayat & Dashboard"])
 
-@router.get("/", response_model=List[HistoryItem])
+@router.get("/", response_model=List[HistoryItemResponse])
 def get_history(
     limit: int = 20,
     offset: int = 0,
@@ -81,7 +81,7 @@ def get_weekly_scores(current_user: dict = Depends(get_current_user), db=Depends
     )
     return cursor.fetchall()
 
-@router.get("/dashboard", response_model=DashboardStats)
+@router.get("/dashboard", response_model=DashboardStatsResponse)
 def get_dashboard(current_user: dict = Depends(get_current_user), db=Depends(get_db)):
     cursor = db.cursor(dictionary=True)
     uid = current_user["id"]
@@ -123,7 +123,7 @@ def get_dashboard(current_user: dict = Depends(get_current_user), db=Depends(get
     )
     streak_row = cursor.fetchone()
 
-    return DashboardStats(
+    return DashboardStatsResponse(
         total_latihan=stats["total"] or 0,
         rata_rata_akurasi=stats["avg_score"] or 0.0,
         streak_hari=streak_row["streak"] or 0,
