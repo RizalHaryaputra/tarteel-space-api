@@ -280,72 +280,44 @@ def run_inference(mfcc_feature: np.ndarray, expected_label: str = None) -> tuple
     return top_label, confidence, top3, expected_confidence
 
 
-def reload_and_warmup_model(model_path: str, mean_path: str, std_path: str, label_path: str):
+def load_and_warmup_model(model_path: str, mean_path: str, std_path: str, label_path: str):
     """
-    Muat file model/mean/std ke memori sementara, lakukan warm-up inferensi,
-    lalu lakukan atomic swap ke `ml_state` global agar user tidak mengalami downtime.
+    Muat model TFLite, statistik normalisasi (mean/std), dan label mapping ke memori global (`ml_state`)
+    saat server startup, lalu lakukan 1x warm-up inferensi agar request pertama langsung responsif.
     """
     import json
-    import io
     import soundfile as sf
     import time
 
     start_time = time.time()
-    print("[Model] Memulai proses Reload & Warm-up (Background)...")
+    print("[Model] Memuat model TFLite dan statistik normalisasi...")
 
-    # 1. Load ke variabel sementara
-    new_interpreter = Interpreter(model_path=str(model_path))
-    new_interpreter.allocate_tensors()
-    new_input_details = new_interpreter.get_input_details()
-    new_output_details = new_interpreter.get_output_details()
+    interpreter = Interpreter(model_path=str(model_path))
+    interpreter.allocate_tensors()
 
     with open(label_path, encoding="utf-8") as f:
         mapping = json.load(f)
-    new_idx2label = {int(k): v for k, v in mapping["idx2label"].items()}
-    new_label2idx = mapping["label2idx"]
 
-    # Mendukung bentuk skalar 0-D maupun array 1-D secara aman
-    new_norm_mean = float(np.asarray(np.load(mean_path)).squeeze())
-    new_norm_std = float(np.asarray(np.load(std_path)).squeeze())
+    ml_state["interpreter"] = interpreter
+    ml_state["input_details"] = interpreter.get_input_details()
+    ml_state["output_details"] = interpreter.get_output_details()
+    ml_state["idx2label"] = {int(k): v for k, v in mapping["idx2label"].items()}
+    ml_state["label2idx"] = mapping["label2idx"]
+    ml_state["norm_mean"] = float(np.asarray(np.load(mean_path)).squeeze())
+    ml_state["norm_std"] = float(np.asarray(np.load(std_path)).squeeze())
 
-    # 2. Warm-up
-    print("[Model] Melakukan warm-up pada model baru...")
+    # Warm-up 1x dengan audio sinus dummy 440 Hz agar cache FFT/Librosa & buffer LiteRT siap
     t = np.linspace(0, DURATION, MAX_LEN, endpoint=False)
     dummy_audio = 0.5 * np.sin(2 * np.pi * 440 * t).astype(np.float32)
-    
-    buf = io.BytesIO()
-    sf.write(buf, dummy_audio, SAMPLE_RATE, format='WAV')
-    wav_bytes = buf.getvalue()
-    
-    # Gunakan norm sementara untuk preprocessing warm-up
-    old_mean = ml_state.get("norm_mean")
-    old_std = ml_state.get("norm_std")
-    ml_state["norm_mean"] = new_norm_mean
-    ml_state["norm_std"] = new_norm_std
-    
-    try:
-        dummy_mfcc = preprocess_and_extract_mfcc(wav_bytes)
-        
-        # Fake inference pada model baru
-        input_data = np.expand_dims(dummy_mfcc, axis=0)
-        new_interpreter.set_tensor(new_input_details[0]['index'], input_data)
-        new_interpreter.invoke()
-        _ = new_interpreter.get_tensor(new_output_details[0]['index'])[0]
-    except Exception as e:
-        # Revert norm sementara jika gagal
-        if old_mean is not None: ml_state["norm_mean"] = old_mean
-        if old_std is not None: ml_state["norm_std"] = old_std
-        print(f"[Model] Warm-up gagal: {e}")
-        raise e
 
-    # 3. ATOMIC SWAP
-    ml_state["interpreter"] = new_interpreter
-    ml_state["input_details"] = new_input_details
-    ml_state["output_details"] = new_output_details
-    ml_state["idx2label"] = new_idx2label
-    ml_state["label2idx"] = new_label2idx
-    ml_state["norm_mean"] = new_norm_mean
-    ml_state["norm_std"] = new_norm_std
+    buf = io.BytesIO()
+    sf.write(buf, dummy_audio, SAMPLE_RATE, format="WAV")
+    dummy_mfcc = preprocess_and_extract_mfcc(buf.getvalue())
+
+    input_data = np.expand_dims(dummy_mfcc, axis=0)
+    interpreter.set_tensor(ml_state["input_details"][0]["index"], input_data)
+    interpreter.invoke()
+    _ = interpreter.get_tensor(ml_state["output_details"][0]["index"])[0]
 
     elapsed = time.time() - start_time
-    print(f"[Model] Reload & Atomic Swap berhasil dalam {elapsed:.2f} detik! Model siap melayani ({len(new_idx2label)} kelas).")
+    print(f"[Model] Model siap melayani ({len(ml_state['idx2label'])} kelas) dalam {elapsed:.2f} detik.")
