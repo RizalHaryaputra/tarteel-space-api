@@ -162,24 +162,6 @@ def preprocess_and_extract_mfcc(audio_bytes: bytes) -> np.ndarray:
     if len(y_trimmed) < MIN_VOICE_SAMPLES:
         raise ValueError("Durasi pelafalan terlalu singkat atau hanya berupa ketukan. Ucapkan makhraj huruf secara utuh.")
 
-    # Lapisan 3: Deteksi Keaktifan Suara (VAD) & Analisis Spektral (Desis/Bising Statis)
-    frame_rms = librosa.feature.rms(y=y_trimmed, frame_length=WIN_LENGTH, hop_length=HOP_LEN)[0]
-    active_frames = int(np.sum(frame_rms >= 0.025))
-    std_rms = float(np.std(frame_rms))
-    flatness = float(np.mean(librosa.feature.spectral_flatness(y=y_trimmed)))
-
-    # Syarat 1: Harus ada frame vokal aktif minimal 6 frame (~60-80ms)
-    if active_frames < 6:
-        raise ValueError("Suara pelafalan tidak terdeteksi secara utuh (terlalu pelan atau hanya berupa ketukan singkat). Mohon ucapkan makhraj huruf dengan jelas.")
-
-    # Syarat 2: Menolak derau bising konstan/statis (monotonous hum/hiss tanpa modulasi bicara)
-    if std_rms < 0.005:
-        raise ValueError("Audio terdeteksi sebagai derau bising statis yang konstan. Pastikan ruangan hening dan dekatkan mikrofon.")
-
-    # Syarat 3: Menolak white noise / desis mikrofon buatan yang datar di seluruh frekuensi
-    if flatness > 0.35:
-        raise ValueError("Audio hanya terdeteksi sebagai desis atau derau bising ruangan. Mohon lafalkan huruf hijaiyah dengan jelas di dekat mikrofon.")
-
     y = y_trimmed
 
     # 3. Pad atau truncate ke panjang tetap (MAX_LEN = 19200 sampel / 1.2 detik)
