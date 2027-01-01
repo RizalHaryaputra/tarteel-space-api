@@ -1,10 +1,10 @@
 from pydantic import BaseModel, ConfigDict
 from typing import Optional
 
-class UserRoleUpdate(BaseModel):
+class UserRoleUpdateRequest(BaseModel):
     role: str
 
-class LetterCreate(BaseModel):
+class LetterCreateRequest(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
     base_letter: str
     harakat: str
@@ -12,7 +12,7 @@ class LetterCreate(BaseModel):
     arabic_script: str
     model_label: str
 
-class LetterUpdate(BaseModel):
+class LetterUpdateRequest(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
     base_letter: Optional[str] = None
     harakat: Optional[str] = None
@@ -20,7 +20,7 @@ class LetterUpdate(BaseModel):
     arabic_script: Optional[str] = None
     model_label: Optional[str] = None
 
-class DatasetPoolCreate(BaseModel):
+class DatasetPoolCreateRequest(BaseModel):
     evaluation_id: Optional[str] = None
     feedback_id: Optional[str] = None
     verified_label: str

@@ -2,12 +2,15 @@ import json
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 
-import shutil
 from api.deps import get_db, get_current_admin
 from services.cloudinary_service import upload_audio_to_cloudinary
-from services.ml_service import reload_and_warmup_model
-from core.config import MODEL_PATH, NORM_MEAN_PATH, NORM_STD_PATH, LABEL_MAP_PATH
-from schemas.admin import UserRoleUpdate, LetterCreate, LetterUpdate, DatasetPoolCreate, MarkTrainedRequest
+from schemas.admin import (
+    UserRoleUpdateRequest,
+    LetterCreateRequest,
+    LetterUpdateRequest,
+    DatasetPoolCreateRequest,
+    MarkTrainedRequest,
+)
 
 router = APIRouter(prefix="/admin", tags=["Dashboard Admin"])
 
@@ -104,7 +107,7 @@ def get_all_users(limit: int = 50, offset: int = 0, db=Depends(get_db)):
     return users
 
 @router.patch("/users/{user_id}/role", dependencies=[Depends(get_current_admin)])
-def update_user_role(user_id: str, data: UserRoleUpdate, db=Depends(get_db)):
+def update_user_role(user_id: str, data: UserRoleUpdateRequest, db=Depends(get_db)):
     if data.role not in ("user", "admin"):
         raise HTTPException(400, "Role tidak valid. Gunakan 'user' atau 'admin'.")
         
@@ -137,7 +140,7 @@ def delete_user(user_id: str, current_admin: dict = Depends(get_current_admin), 
 # ──────────────────────────────────────────────────────────────────────────
 
 @router.post("/letters", status_code=201, dependencies=[Depends(get_current_admin)])
-def create_letter(letter: LetterCreate, db=Depends(get_db)):
+def create_letter(letter: LetterCreateRequest, db=Depends(get_db)):
     cursor = db.cursor(dictionary=True)
     
     # Cek unique constraint (base_letter & harakat)
@@ -159,7 +162,7 @@ def create_letter(letter: LetterCreate, db=Depends(get_db)):
     return {"message": "Huruf hijaiyah berhasil ditambahkan", "letter_id": cursor.lastrowid}
 
 @router.put("/letters/{letter_id}", dependencies=[Depends(get_current_admin)])
-def update_letter(letter_id: int, letter: LetterUpdate, db=Depends(get_db)):
+def update_letter(letter_id: int, letter: LetterUpdateRequest, db=Depends(get_db)):
     cursor = db.cursor(dictionary=True)
     cursor.execute("SELECT * FROM hijaiyah_letters WHERE id = %s", (letter_id,))
     existing_letter = cursor.fetchone()
@@ -264,7 +267,7 @@ def get_user_feedbacks(limit: int = 50, offset: int = 0, db=Depends(get_db)):
 
 @router.post("/dataset-pool", dependencies=[Depends(get_current_admin)])
 @router.post("/feedbacks/verify", dependencies=[Depends(get_current_admin)])
-def add_to_dataset_pool(data: DatasetPoolCreate, db=Depends(get_db)):
+def add_to_dataset_pool(data: DatasetPoolCreateRequest, db=Depends(get_db)):
     cursor = db.cursor(dictionary=True)
     
     eval_id = data.evaluation_id
@@ -358,29 +361,3 @@ def mark_dataset_pool_trained(data: MarkTrainedRequest, db=Depends(get_db)):
         
     action_str = "ditraining" if data.is_trained else "belum ditraining"
     return {"message": f"{cursor.rowcount} data berhasil ditandai sebagai {action_str}"}
-
-# ──────────────────────────────────────────────────────────────────────────
-# 6. MODEL MANAGEMENT
-# ──────────────────────────────────────────────────────────────────────────
-
-@router.post("/model/upload", dependencies=[Depends(get_current_admin)])
-async def upload_ml_model(
-    tflite_file: UploadFile = File(...),
-    mean_file: UploadFile = File(...),
-    std_file: UploadFile = File(...)
-):
-    try:
-        # Save files directly overwriting the old ones
-        with open(MODEL_PATH, "wb") as f:
-            shutil.copyfileobj(tflite_file.file, f)
-        with open(NORM_MEAN_PATH, "wb") as f:
-            shutil.copyfileobj(mean_file.file, f)
-        with open(NORM_STD_PATH, "wb") as f:
-            shutil.copyfileobj(std_file.file, f)
-            
-        # Trigger reload & warm-up & atomic swap in background memory
-        reload_and_warmup_model(str(MODEL_PATH), str(NORM_MEAN_PATH), str(NORM_STD_PATH), str(LABEL_MAP_PATH))
-        
-        return {"message": "Model berhasil di-upload, di-warmup, dan di-swap secara aman tanpa downtime!"}
-    except Exception as e:
-        raise HTTPException(500, f"Gagal mengunggah dan memuat model: {str(e)}")

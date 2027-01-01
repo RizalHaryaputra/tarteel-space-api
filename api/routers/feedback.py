@@ -1,13 +1,13 @@
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from api.deps import get_db, get_current_user
-from schemas.feedback import FeedbackCreate
+from schemas.feedback import FeedbackCreateRequest
 
 router = APIRouter(prefix="/feedback", tags=["User Feedback"])
 
 @router.post("/", status_code=201)
 def create_feedback(
-    feedback: FeedbackCreate,
+    feedback: FeedbackCreateRequest,
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db)
 ):

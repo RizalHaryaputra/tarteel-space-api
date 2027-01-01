@@ -10,7 +10,7 @@ from core.config import (
     MODEL_PATH, LABEL_MAP_PATH, NORM_MEAN_PATH, NORM_STD_PATH, SESSION_SECRET_KEY, CORS_ORIGINS
 )
 from core.limiter import limiter
-from services.ml_service import ml_state, reload_and_warmup_model
+from services.ml_service import ml_state, load_and_warmup_model
 from api.routers import auth, letters, evaluate, sessions, history, oauth, feedback, admin, profile
 
 
@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
         log_file.write_text("timestamp,evaluation_id,device_type,client_e2e_ms,inference_ms\n", encoding="utf-8")
 
     try:
-        reload_and_warmup_model(
+        load_and_warmup_model(
             model_path=str(MODEL_PATH),
             mean_path=str(NORM_MEAN_PATH),
             std_path=str(NORM_STD_PATH),
